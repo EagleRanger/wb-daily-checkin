@@ -2,6 +2,10 @@
 
 `wb-daily-checkin` 是一个供 Codex 等 Agent Skills 兼容工具使用的 Windows 本地 Skill。它在 WorkBuddy 客户端中按顺序点击“头像 → 签到领积分 → 签到按钮 → 关闭弹窗”。
 
+<!-- project-support:start -->
+> 如果本项目对你或你的 AI 开发有帮助，下载使用或借鉴后，欢迎点个 [Star](https://github.com/EagleRanger/wb-daily-checkin) 支持，也让更多有同类需求的人找到它。
+<!-- project-support:end -->
+
 当前版本：`v2.0.0`
 
 > v1.0.0 使用的 WorkBuddy 内部接口已随软件更新失效。v2.0.0 改用本地界面坐标点击，不再读取 JWT，也不直接调用签到接口。
