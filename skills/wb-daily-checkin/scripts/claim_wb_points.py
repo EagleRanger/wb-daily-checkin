@@ -14,14 +14,12 @@ WorkBuddy 每日积分领取 - UI 点击版（相对比例坐标，抗窗口缩�
 路径：全部自动检测，无硬编码。坐标配置必须由每台机器自行校准。
 """
 import json, os, sys, time, datetime, argparse
-import win32gui, win32con, win32api
+from wb_config import ROOT, load, check_size
 import ctypes
 
 # --- 路径自动检测（无硬编码） ---
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CONFIG_PATH = os.path.join(_SCRIPT_DIR, "wb_points_config.json")
-LOG_PATH = os.path.join(_SCRIPT_DIR, "claim_ui.log")
-
+LOG_PATH = ROOT/'claim_ui.log'
 # WorkBuddy.exe 安装路径（标准位置 + 注册表回退）
 def find_wb_exe():
     candidates = [
@@ -35,25 +33,23 @@ def find_wb_exe():
             return p
     return candidates[0]  # 返回标准路径（即使不存在，用于错误提示）
 
-WB_EXE = find_wb_exe()
 
-try:
-    import pyautogui
-except Exception:
-    print("[-] 请先安装 pyautogui: pip install pyautogui")
-    sys.exit(1)
 
-# FAILSAFE 会在鼠标位于屏幕左上角时中止脚本。
-# 无人值守定点点击不需要这个保护，反而会因鼠标恰好停在左上角而误伤
-# （实测 09-02 发生过一次 FailSafe 误中止），故显式关闭。
-pyautogui.FAILSAFE = False
-pyautogui.PAUSE = 0.05
-
+def load_ui(dry):
+    global win32gui, win32con, win32api, pyautogui
+    import win32gui, win32con, win32api
+    if not dry:
+        import pyautogui
+        pyautogui.FAILSAFE = True
+        pyautogui.PAUSE = 0.05
+QUIET_DISK = False
 
 def log(msg):
     line = f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
     print(line, flush=True)
     try:
+        if QUIET_DISK: return
+        ROOT.mkdir(parents=True,exist_ok=True)
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception:
@@ -137,6 +133,7 @@ def ensure_workbuddy_running(timeout=90):
     log(f"[!] 未找到可见窗口；WorkBuddy 进程数={n}")
 
     if n == 0:
+        WB_EXE = find_wb_exe()
         if not os.path.exists(WB_EXE):
             log(f"[-] 未找到 WorkBuddy.exe: {WB_EXE}")
             return None
@@ -212,27 +209,27 @@ def bring_to_front(hwnd):
     return win32gui.GetWindowRect(hwnd)
 
 
-def click_at(x, y):
+def click_at(x, y, hwnd, rect):
     pyautogui.moveTo(x, y, duration=0.25)
     time.sleep(0.15)
+    if win32gui.GetWindowRect(hwnd)!=rect or win32gui.GetForegroundWindow()!=hwnd: raise RuntimeError('点击前窗口变化，已停止')
     pyautogui.click(x, y)
     time.sleep(0.25)
 
 
 def run_claim(dry=False):
-    if not os.path.exists(CONFIG_PATH):
-        log("[-] 未找到坐标配置，请先运行 calibrate_wb_points.py")
-        return False
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        cfg = json.load(f)
-
-    required = ["avatar", "checkin_menu", "checkin_btn", "close_popup"]
-    missing = [k for k in required if k not in cfg]
-    if missing:
-        log(f"[-] 配置缺少坐标: {missing}")
-        return False
-
-    got = ensure_workbuddy_running()
+    global QUIET_DISK
+    QUIET_DISK=dry
+    cfg=load()
+    load_ui(dry)
+    if dry:
+        visible=find_wb_window()
+        if not visible or win32gui.IsIconic(visible[0]):
+            print('没有已打开的可见窗口，试算停止')
+            return False
+        got=visible[:2]
+    else:
+        got=ensure_workbuddy_running()
     if not got:
         log("[-] 无法获取 WorkBuddy 窗口，本次领取失败")
         return False
@@ -254,7 +251,11 @@ def run_claim(dry=False):
         ("checkin_btn",  "点弹窗签到按钮"),
         ("close_popup",  "关闭弹窗"),
     ]
+    check_size(cfg,w,h)
     for key, desc in steps:
+        if not dry and (win32gui.GetWindowRect(hwnd)!=rect or win32gui.GetForegroundWindow()!=hwnd):
+            raise RuntimeError('窗口移动或焦点已变化，停止后续点击')
+
         rx, ry = cfg[key]
         ax = int(x1 + rx * w)
         ay = int(y1 + ry * h)
@@ -262,17 +263,25 @@ def run_claim(dry=False):
             log(f"[DRY] {desc} -> 绝对({ax},{ay}) 相对({rx},{ry})")
         else:
             log(f"[*] {desc} -> 绝对({ax},{ay}) 相对({rx},{ry})")
-            click_at(ax, ay)
+            click_at(ax, ay, hwnd, rect)
             time.sleep(1.0)
-    log("[+] 点击序列执行完毕；尚未验证 WorkBuddy 签到状态")
+    log("[DRY] 仅试算，未点击。" if dry else "[+] 点击序列执行完毕；尚未验证 WorkBuddy 签到状态")
     return True
 
 
 def main():
     parser = argparse.ArgumentParser(description="WorkBuddy 每日积分领取（UI 点击版）")
-    parser.add_argument("--dry", action="store_true", help="只打印坐标，不点击")
+    group=parser.add_mutually_exclusive_group()
+    group.add_argument("--check-config",action="store_true",help="只校验本机配置，不访问窗口")
+    group.add_argument("--dry", action="store_true", help="只打印坐标，不点击")
     args = parser.parse_args()
     try:
+        global QUIET_DISK
+        QUIET_DISK=args.dry or args.check_config
+        if args.check_config:
+            load()
+            print('CONFIG_OK')
+            return
         ok = run_claim(dry=args.dry)
         sys.exit(0 if ok else 1)
     except Exception as e:

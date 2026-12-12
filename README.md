@@ -6,7 +6,13 @@
 > 如果本项目对你或你的 AI 开发有帮助，下载使用或借鉴后，欢迎点个 [Star](https://github.com/EagleRanger/wb-daily-checkin) 支持，也让更多有同类需求的人找到它。
 <!-- project-support:end -->
 
-当前版本：`v2.0.0`
+## v2.0.1 更新
+
+配置和日志使用 `WB_CHECKIN_HOME` 或 `%LOCALAPPDATA%/WB-Daily-Checkin`。新增 `--check-config` 离线校验。仅在窗口已经打开且未最小化时使用 `--dry` 试算。按校准宽高分别核对变化，恰好 10% 可通过，超过则停止。
+
+从[正式发布页](https://github.com/EagleRanger/wb-daily-checkin/releases/latest) 选择自定义 ZIP。对照该版本 SHA-256，解压到新目录，进入含有 `distribution.json` 的目录，用 `python -B verify_distribution.py` 验证文件。
+
+升级前将旧版备份到 Skill 搜索路径外，核对后再移出原目录。先在独立目录验证新版。需要回滚时，保留新目录并移到其他位置，确认原路径空闲后放回旧备份。 保留本机的旧配置。首次升级可将原 `scripts/wb_points_config.json` 复制到上述数据目录，已有新配置时保留它。先检查配置，再试算坐标。只允许对本人账号操作，校准和实际点击均需要用户对本次前台操作明确授权。
 
 > v1.0.0 使用的 WorkBuddy 内部接口已随软件更新失效。v2.0.0 改用本地界面坐标点击，不再读取 JWT，也不直接调用签到接口。
 
@@ -37,16 +43,17 @@ python -m pip install -r requirements.txt
 1. 打开并登录本人的 WorkBuddy，把窗口调整到以后定时执行时会保持的常用大小和屏幕。
 2. 双击 Skill 目录下的 `校准.bat`。
 3. 校准开始后，手动依次点击：头像、签到领积分、弹窗签到按钮、关闭弹窗。期间不要点其他位置；完成后将鼠标停住 3 秒。
-4. 确认 `scripts/wb_points_config.json` 已生成，且四个点的比例都介于 0 和 1 之间。若记录了额外点击或顺序不对，直接重新校准，不要手猜坐标。
-5. 先做无点击试跑：
+4. 配置与日志保存在 `WB_CHECKIN_HOME` 或默认的 `%LOCALAPPDATA%/WB-Daily-Checkin`。仅无新配置时读取旧 `scripts/wb_points_config.json`。先用 `--check-config` 离线核对四点和窗口尺寸；每个比例须满足 `0 <= x < 1`。顺序不对时请重新校准。
+5. `--dry` 只试算已经打开且未最小化的窗口，不启动或还原客户端：
 
 ```powershell
+python scripts/claim_wb_points.py --check-config
 python scripts/claim_wb_points.py --dry
 ```
 
-6. `--dry` 只会计算和打印坐标，不能证明按钮真实对齐。首次真实执行必须由本人在场观察；确认四步均点中正确控件后，再放入定时任务。
+6. `--dry` 只会计算和打印坐标，不能证明按钮真实对齐。首次真实执行必须由本人在场观察；核实按钮命中和页面结果。
 
-## 每日执行
+## 本次获准后执行
 
 ```powershell
 python scripts/claim_wb_points.py
@@ -66,7 +73,8 @@ python scripts/claim_wb_points.py
 ## 版本说明
 
 - `v1.0.0`：内部 API/JWT 版，已因 WorkBuddy 升级失效，仅作历史留档。
-- `v2.0.0`：坐标校准与界面点击版，为当前主分支。
+- `v2.0.0` 使用坐标校准和界面点击。
+- `v2.0.1` 增加离线检查、用户数据目录和窗口尺寸边界检查。
 
 ## 贡献
 

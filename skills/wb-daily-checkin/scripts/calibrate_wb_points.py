@@ -15,9 +15,10 @@ WorkBuddy 每日积分领取 - 坐标校准（后台监控 + 自动拟合，纯�
 """
 import os, sys, time, json
 import ctypes
+from wb_config import ROOT, CONFIG, validate
 import win32gui, win32con, win32api
 
-_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_SCRIPT_DIR = str(ROOT)
 CONFIG_PATH = os.path.join(_SCRIPT_DIR, "wb_points_config.json")
 DEBUG_PATH = os.path.join(_SCRIPT_DIR, "calibrate_debug.log")
 SPOT_NAMES = ["avatar", "checkin_menu", "checkin_btn", "close_popup"]
@@ -66,6 +67,7 @@ def cluster_4(points):
 
 
 def main():
+    ROOT.mkdir(parents=True,exist_ok=True)
     wb = find_wb_window()
     if not wb:
         print("[!] 未找到 WorkBuddy 窗口，请先打开并显示主界面", flush=True)
@@ -119,6 +121,7 @@ def main():
     for i, (x, y, t) in enumerate(clicks):
         print(f"    {i+1}. ({x},{y})", flush=True)
 
+    if len(clicks)!=4: raise ValueError("请只记录四次有效点击")
     centers = cluster_4(clicks)
     if not centers or len(centers) < 4:
         print("[-] 有效点击不足 4 次，无法拟合。请重跑。", flush=True)
@@ -132,6 +135,10 @@ def main():
         cfg[SPOT_NAMES[i]] = [rx, ry]
         print(f"    {SPOT_NAMES[i]}: 绝对({cx:.0f},{cy:.0f}) 相对({rx},{ry})", flush=True)
 
+    validate(cfg)
+    if CONFIG.exists():
+        from uuid import uuid4
+        (ROOT/('pre-calibration-'+uuid4().hex+'.json')).write_bytes(CONFIG.read_bytes())
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     print(f"\n[+] 配置已保存: {CONFIG_PATH}", flush=True)
